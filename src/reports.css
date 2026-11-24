@@ -1,0 +1,264 @@
+.reports-workspace .scan-report-panel {
+  padding: 30px;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: start;
+  gap: 26px;
+}
+
+.report-primary-copy h2 {
+  font-size: 23px;
+  margin: 0 0 8px;
+}
+
+.report-primary-copy>p {
+  font-size: 15px;
+  line-height: 1.65;
+  max-width: 70ch;
+  color: var(--muted);
+}
+
+.report-primary-copy .field-help {
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.report-data-downloads {
+  grid-column: 1/-1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+
+.report-data-downloads a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+.page-audits-panel>.section-heading {
+  padding: 24px 30px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.page-audits-panel>.empty-inline {
+  padding: 30px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.audit-row {
+  padding: 26px 30px;
+  border-bottom: 1px solid var(--line);
+}
+
+.audit-row:last-child {
+  border-bottom: 0;
+}
+
+.audit-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 20px;
+}
+
+.audit-heading>div {
+  min-width: 0;
+}
+
+.audit-heading h3 {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  margin: 0 0 5px;
+}
+
+.audit-heading .field-help {
+  font-size: 13px;
+}
+
+.audit-row>p {
+  margin-top: 16px;
+}
+
+.audit-error {
+  color: var(--danger);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.audit-report-links {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 32px;
+  margin: 20px 0 0;
+  padding: 0;
+}
+
+.audit-report-links li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.audit-report-links a {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--accent);
+  font-size: 14px;
+  text-underline-offset: 3px;
+}
+
+.audit-report-links small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+
+.audit-technical {
+  margin-top: 20px;
+  font-size: 14px;
+}
+
+.audit-technical summary {
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.audit-technical .audit-report-links {
+  margin-top: 16px;
+}
+
+@media(max-width:700px) {
+  .reports-workspace .scan-report-panel {
+    padding: 20px;
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .scan-report-panel>.button {
+    justify-self: start;
+  }
+
+  .report-data-downloads {
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .page-audits-panel>.section-heading,.audit-row {
+    padding: 20px;
+  }
+
+  .audit-heading {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .audit-heading>div {
+    flex-basis: 100%;
+  }
+
+  .audit-report-links {
+    flex-direction: column;
+    gap: 18px;
+  }
+
+}
+
+.reports-workspace .scan-report-panel > .button {
+  align-self: center;
+}
+
+.report-data-downloads a {
+  min-height: 32px;
+  font-weight: 600;
+}
+
+.page-audits-panel > .section-heading h2 {
+  font-size: 22px;
+}
+
+.audit-heading h3 {
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+
+.audit-report-links a {
+  min-height: 32px;
+  font-weight: 600;
+}
+
+.audit-technical summary {
+  display: list-item;
+  min-height: 36px;
+  padding-block: 8px;
+}
+
+.audit-technical[open] {
+  padding-bottom: 4px;
+}
+
+.audit-technical .audit-report-links {
+  margin-top: 8px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: var(--ground);
+}
+
+@media (max-width: 700px) {
+  .reports-workspace .scan-report-panel {
+    padding: 24px 20px;
+  }
+
+  .report-primary-copy h2 {
+    font-size: 22px;
+  }
+
+  .report-primary-copy > p {
+    font-size: 14px;
+  }
+
+  .report-data-downloads {
+    padding-top: 18px;
+    gap: 8px;
+  }
+
+  .report-data-downloads a, .audit-report-links a {
+    min-height: 44px;
+  }
+
+  .page-audits-panel > .section-heading {
+    padding: 22px 20px;
+  }
+
+  .audit-row {
+    padding: 24px 20px;
+  }
+
+  .audit-report-links {
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .audit-report-links small {
+    margin-top: 0;
+  }
+
+}

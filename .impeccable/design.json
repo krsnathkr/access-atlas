@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-20T17:51:36.630655+00:00",
+  "title": "Design System: Access Atlas",
+  "extensions": {
+    "shadows": [
+      {
+        "name": "detail-dialog",
+        "value": "0 18px 48px #261b1e33",
+        "purpose": "Focused page details and visual finding previews."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control-transition",
+        "value": "background-color 140ms ease, color 140ms ease",
+        "purpose": "Hover feedback when reduced motion is not requested."
+      },
+      {
+        "name": "loading-spinner",
+        "value": "spin 1s linear infinite",
+        "purpose": "Active loading; disabled under reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact-desktop",
+        "value": "870px"
+      },
+      {
+        "name": "mobile",
+        "value": "700px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main action for the current task.",
+      "html": "<button class=\"sample-primary\">Start scan</button>",
+      "css": ".sample-primary{font:640 14px/1.5 \"DM Sans\",system-ui,sans-serif;min-height:44px;padding:8px 15px;border:1px solid var(--accent,#b3193b);border-radius:9px;background:var(--accent,#b3193b);color:white;cursor:pointer}.sample-primary:hover{background:var(--accent-hover,#8c1030)}.sample-primary:active{background:var(--accent-hover,#8c1030)}.sample-primary:focus-visible{outline:2px solid var(--accent,#b3193b);outline-offset:3px}.sample-primary:disabled{opacity:.62;cursor:default}"
+    },
+    {
+      "name": "Selected navigation",
+      "kind": "nav",
+      "description": "Warm selected destination on a burgundy header.",
+      "html": "<nav class=\"sample-nav\"><button aria-current=\"page\">Findings</button><button>Reports</button></nav>",
+      "css": ".sample-nav{display:flex;gap:4px;padding:12px;background:var(--shell,#261b1e)}.sample-nav button{font:600 14px/1.5 \"DM Sans\",system-ui,sans-serif;min-height:42px;padding:0 14px;border:0;border-radius:8px;background:transparent;color:#f4e9e7;cursor:pointer}.sample-nav button:hover{background:#463036;color:white}.sample-nav button[aria-current]{background:#fff6f0;color:var(--ink,#241c1e);font-weight:700}.sample-nav button:focus-visible{outline:2px solid #fff7f2;outline-offset:3px}"
+    },
+    {
+      "name": "Sitemap input",
+      "kind": "input",
+      "description": "A labeled native field.",
+      "html": "<label class=\"sample-field\">Sitemap URL<input type=\"url\" placeholder=\"https://example.edu/sitemap.xml\"></label>",
+      "css": ".sample-field{display:grid;gap:6px;color:var(--ink,#241c1e);font:650 14px/1.5 \"DM Sans\",system-ui,sans-serif}.sample-field input{font:450 14px/1.5 \"DM Sans\",system-ui,sans-serif;width:100%;min-width:0;min-height:44px;padding:8px 11px;border:1px solid var(--control-line,#958580);border-radius:8px;background:var(--surface,#fffdfa);color:var(--ink,#241c1e)}.sample-field input:focus-visible{outline:2px solid var(--accent,#b3193b);outline-offset:3px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Campus Workbench",
+    "overview": "Warm cream, crimson actions, a dark burgundy shell and condensed page headings give the tool a clear identity. The workspace stays quiet and direct: people choose pages, follow checks, understand findings and share results. This replaces the earlier muted blue direction.\n\nThe user requested light inspiration from [SEMO.edu](https://semo.edu/). This is an independent application identity, not a reproduction of the university website or a claim of affiliation.",
+    "keyCharacteristics": [
+      "Warm surfaces with clear rules and compact data rows.",
+      "Strong page titles; familiar labels and native controls.",
+      "Visible scan context and progressively revealed technical detail.",
+      "Task copy without promotional slogans or filler."
+    ],
+    "rules": [],
+    "dos": [
+      "Do use crimson for actions and selection, cream for the workspace, and burgundy for the shell.",
+      "Do preserve scan context, clear page titles and familiar controls across all five tabs.",
+      "Do reveal technical evidence when requested and keep limitations accurate.",
+      "Do preserve visible keyboard focus, readable status labels and responsive URL wrapping."
+    ],
+    "donts": [
+      "Don't add promotional slogans, eyebrow labels or decorative dashboard metrics.",
+      "Don't turn every record into a card or duplicate its row action.",
+      "Don't treat failed or incomplete checks as fixed accessibility issues.",
+      "Don't hide essential actions behind icons without accessible names."
+    ]
+  }
+}
