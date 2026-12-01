@@ -83,6 +83,14 @@ test('visual findings show the saved desktop, mobile, framed, and page-level tar
   assert.equal(pages.total, 1);
   assert.deepEqual(pages.items[0].devices, { desktop: 2, mobile: 2 });
   const findings: Finding[] = before.findings;
+  const reviewTitle = 'Text contrast needs verification';
+  const violationTitle = 'Text contrast is below the required minimum';
+  for (const [title, kind] of [[reviewTitle, 'review'], [violationTitle, 'violation']] as const) {
+    const matches: FindingGroup[] = await api(`${route}/groups?${new URLSearchParams({ search: title })}`);
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0].ruleId, 'color-contrast');
+    assert.equal(matches[0].kind, kind);
+  }
   const button = (device: Finding['device']) => findings.find(finding => finding.ruleId === 'button-name' && finding.device === device && finding.html.includes('id="preview-button"'))!;
   const previewPath = (finding: Finding) => `${route}/findings/${finding.id}/preview`;
   const preview = async (finding: Finding): Promise<FindingPreview> => api(previewPath(finding), {});
@@ -150,6 +158,17 @@ test('visual findings show the saved desktop, mobile, framed, and page-level tar
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
     assert.ok(await show.evaluate(button => button === document.activeElement));
+
+    await page.getByRole('button', { name: 'All issue types', exact: true }).click();
+    await page.getByRole('button', { name: new RegExp(violationTitle) }).waitFor();
+    await page.getByRole('button', { name: new RegExp(reviewTitle) }).click();
+    await page.locator('.affected-page-toggle').first().click();
+    await page.getByRole('button', { name: 'Show on page', exact: true }).first().click();
+    await dialog.getByText(reviewTitle, { exact: true }).waitFor();
+    await dialog.getByText('Needs review', { exact: true }).waitFor();
+    await dialog.getByText(/background (?:color|image).*gradient/i).waitFor();
+    assert.equal(await dialog.getByText(/Fix any of the following/).count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   } finally { await context.close(); }
 });
 test('cancelled scans show processed checks and keep cancellations outside progress', async () => {
@@ -320,7 +339,9 @@ test('new scan previews a sitemap link or gzip upload and saves the reviewed dra
   try {
     const page = await context.newPage();
     await page.goto(base);
-    await page.getByLabel('Sitemap URL').fill(site.baseUrl + '/maps/site.xml');
+    const sitemapUrl = page.getByLabel('Sitemap URL');
+    assert.equal(await sitemapUrl.inputValue(), 'https://semo.edu/sitemap.xml');
+    await sitemapUrl.fill(site.baseUrl + '/maps/site.xml');
     await page.getByRole('button', { name: 'Preview pages' }).click();
     await page.getByRole('heading', { name: '2 pages found' }).waitFor();
     await page.getByText('View page list', { exact: true }).click();
@@ -345,7 +366,49 @@ test('new scan previews a sitemap link or gzip upload and saves the reviewed dra
     assert.equal(saved.status, 'draft');
     assert.equal(saved.checkCount, 2);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+
+    await page.getByRole('link', { name: 'Access Atlas', exact: true }).click();
+    await page.getByRole('button', { name: 'Paste a link' }).click();
+    assert.equal(await sitemapUrl.inputValue(), 'https://semo.edu/sitemap.xml');
   } finally {
     await context.close();
   }
+});
+
+test('the results button starts a recheck of every top-level HTTP 404', async () => {
+  const missing = `${site.baseUrl}/pages/not-found`;
+  const document = `${site.baseUrl}/pages/document.pdf`;
+  const xml = `<urlset><url><loc>${missing}</loc></url><url><loc>${document}</loc></url></urlset>`;
+  const inventory = await api('/inventories', { xml, filename: 'not-found.xml' });
+  const original: Scan = await api('/scans', { inventoryId: inventory.id, name: 'HTTP 404 fixture' });
+  await api(`/scans/${original.id}/start`, {});
+  await until(async () => (await api(`/scans/${original.id}`)).status === 'completed');
+  const originalResults: Scan = await api(`/scans/${original.id}`);
+  assert.equal(originalResults.counts.skipped, 4);
+  assert.equal(originalResults.http404CheckCount, 2);
+
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  try {
+    const page = await context.newPage();
+    await page.goto(base);
+    await page.getByRole('button', { name: 'Scan progress', exact: true }).click();
+    const picker = page.getByRole('combobox', { name: 'Scan', exact: true });
+    await picker.selectOption(original.id);
+    const rerun = page.getByRole('button', { name: 'Recheck all 2 HTTP 404 checks', exact: true });
+    await page.getByRole('button', { name: 'Folders', exact: true }).click();
+    await page.getByRole('searchbox', { name: 'Search pages…' }).fill('excluded from view');
+    await rerun.waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => window.document.documentElement.scrollWidth), 390);
+    await rerun.click();
+    await page.getByRole('option', { name: /HTTP 404 fixture — HTTP 404 recheck/ }).waitFor({ state: 'attached' });
+    const rerunId = await picker.inputValue();
+    assert.notEqual(rerunId, original.id);
+    await until(async () => (await api(`/scans/${rerunId}`)).status === 'completed');
+    const checks = await api(`/scans/${rerunId}/folder-checks`);
+    assert.deepEqual(checks.map(({ url, device, status }: { url: string; device: string; status: string }) => [url, device, status]), [
+      [missing, 'desktop', 'skipped'], [missing, 'mobile', 'skipped'],
+    ]);
+    assert.equal((await api(`/scans/${original.id}`)).checkCount, 4);
+  } finally { await context.close(); }
 });

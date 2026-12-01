@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, ExternalLink, Loader2, Monitor, Smartphone, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ExternalLink, Loader2, Monitor, ShieldAlert, Smartphone, X } from 'lucide-react';
 import type { Finding, FindingGroup, FindingPage, FindingPreview, Paged, Scan } from '../shared/types';
-import { findingExplanation } from '../shared/findingExplanations.js';
+import { contrastReviewReason, findingExplanation, isContrastReview } from '../shared/findingExplanations.js';
 import { Pagination, SearchBox } from './ui';
 import './findings.css';
 
@@ -49,7 +49,8 @@ export function VisualPreview({ finding }: { finding: Finding }) {
   const [attempt, setAttempt] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
-  const explanation = findingExplanation(finding.ruleId);
+  const explanation = findingExplanation(finding.ruleId, finding.kind);
+  const reviewReason = isContrastReview(finding) ? contrastReviewReason(finding) : '';
   const close = () => {
     dialog.current?.close();
     opener.current?.focus({ preventScroll: true });
@@ -111,9 +112,9 @@ export function VisualPreview({ finding }: { finding: Finding }) {
               </div>}
             </div>
             <div className="visual-guidance">
-              <p><strong>{explanation?.title || finding.help}</strong>{finding.kind === 'review' && <span className="badge">Needs review</span>}</p>
+              <p><strong>{explanation?.title || finding.help}</strong>{finding.kind === 'review' && <> <span className="badge">Needs review</span></>}</p>
               {result.status !== 'page-level' && <p>{elementName(finding.html)}</p>}
-              <p>{explanation?.impact || finding.description}</p>
+              {reviewReason ? <p><strong>Recorded reason</strong><br />{reviewReason}</p> : <p>{explanation?.impact || finding.description}</p>}
               <p><strong>What to check</strong><br />{explanation?.check || finding.help}</p>
               <p className="field-help">Original scan · {stamp(result.scannedAt)}</p>
               <details><summary>Technical target</summary><p>Selector: {finding.selector || 'Entire page'}{finding.frame.length ? ` · Frame: ${finding.frame.join(' → ')}` : ''}</p></details>
@@ -146,11 +147,11 @@ function Occurrences({ scanId, group, url, filters }: { scanId: string; group: F
       <div><strong>{item.device === 'desktop' ? 'Desktop' : 'Mobile'}</strong><p>{elementName(item.html)}</p></div>
       <VisualPreview finding={item} />
       <details><summary>Technical details</summary>
-        <p><strong>Recorded result:</strong> {item.failureSummary || item.description}</p>
+        <p><strong>Recorded result</strong><br />{(isContrastReview(item) ? contrastReviewReason(item) : item.failureSummary) || item.description}</p>
         <p><strong>Selector:</strong> <code>{item.selector || '(document)'}</code></p>
         <p><strong>HTML evidence:</strong></p><pre className="code-block">{item.html || 'No HTML snippet available.'}</pre>
         {item.frame.length > 0 && <p>Frame: {item.frame.join(' → ')}</p>}
-        {item.guidance && <p>{item.guidance}</p>}
+        {item.guidance && !isContrastReview(item) && <p>{item.guidance}</p>}
         {item.finalUrl !== item.url && <p>Final page: {item.finalUrl}</p>}
       </details>
     </article>)}
@@ -187,7 +188,7 @@ export default function FindingsView({ scan }: { scan: Scan }) {
   const clearFilters = () => { setSearch(''); setKind(''); setCategory(''); setImpact(''); };
   const filters = useMemo(() => ({ search, kind, category, impact }), [search, kind, category, impact]);
   const group = groups.find(item => item.id === groupId);
-  const explanation = group && findingExplanation(group.ruleId);
+  const explanation = group && findingExplanation(group.ruleId, group.kind);
 
   useEffect(() => {
     if (groupId) issueTitle.current?.focus();
@@ -228,6 +229,7 @@ export default function FindingsView({ scan }: { scan: Scan }) {
     <section className="panel">
       <div className={group ? 'table-heading has-issue' : 'table-heading'}>
         <div><h2 ref={issueTitle} tabIndex={-1}>{group ? explanation?.title || group.help : 'Issue types'}</h2>
+          {!group && <p>Open an issue type to see the affected pages.</p>}
           {group && <p>{group.pageCount.toLocaleString()} {affectedPageLabel(group.pageCount)} · {group.kind === 'review' ? 'Needs review' : 'Issue'}</p>}
         </div>
         {group ? <button className="button secondary small" onClick={() => {
@@ -251,7 +253,7 @@ export default function FindingsView({ scan }: { scan: Scan }) {
           lastIssue.current = event.currentTarget.id;
           setGroupId(item.id); setPage(1);
         }}>
-          <span className="finding-group-copy"><span className="finding-group-title">{findingExplanation(item.ruleId)?.title || item.help}</span><span className="finding-group-meta"><span className={`finding-severity ${item.impact}`}>{item.impact[0].toUpperCase() + item.impact.slice(1)}</span><span>{item.kind === 'review' ? 'Needs review' : 'Issue'}</span><span>{item.category === 'wcag' ? 'WCAG' : 'Best practice'}</span></span></span>
+          <span className={`finding-issue-icon ${item.impact}`} aria-hidden="true"><ShieldAlert size={20} /></span><span className="finding-group-copy"><span className="finding-group-title">{findingExplanation(item.ruleId, item.kind)?.title || item.help}</span><span className="finding-group-meta"><span className={`finding-severity ${item.impact}`}>{item.impact[0].toUpperCase() + item.impact.slice(1)}</span><span>{item.kind === 'review' ? 'Needs review' : 'Issue'}</span><span>{item.category === 'wcag' ? 'WCAG' : 'Best practice'}</span></span></span>
           <span className="finding-total"><strong>{item.pageCount.toLocaleString()}</strong><span>{affectedPageLabel(item.pageCount)}</span></span><ChevronRight size={18} />
         </button>)}
         {!groups.length && !groupsLoading && !error && <p className="empty-inline">{hasFilters ? 'No findings match these filters.' : scan.status === 'running' ? 'Results appear as checks finish.' : scan.status === 'draft' ? 'Start the scan to see findings here.' : 'No findings were recorded in this scan.'}</p>}
@@ -260,7 +262,7 @@ export default function FindingsView({ scan }: { scan: Scan }) {
           issueTitle.current?.focus();
         }} />
       </div> : <div className="affected-pages">
-        <div className="finding-explanation"><p><strong>Why it matters</strong><br />{explanation?.impact || group.description}</p><p><strong>What to check</strong><br />{explanation?.check || group.help}</p>
+        <div className="finding-explanation"><p><strong>{isContrastReview(group) ? 'Scan result' : 'Why it matters'}</strong><br />{explanation?.impact || group.description}</p><p><strong>What to check</strong><br />{explanation?.check || group.help}</p>
           <details><summary>Rule details</summary><p>{group.occurrences.toLocaleString()} occurrences · {group.category === 'wcag' ? `WCAG ${group.wcag.join(', ')}` : 'Best practice'} · {group.ruleId}</p><a href={group.helpUrl} target="_blank" rel="noreferrer">Rule documentation <ExternalLink size={12} /></a></details>
         </div>
         <h3>Affected pages <span className="finding-page-count">{group.pageCount.toLocaleString()}</span></h3>

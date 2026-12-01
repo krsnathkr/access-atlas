@@ -1,10 +1,15 @@
 ---
 name: Access Atlas
-description: A practical accessibility workspace with a warm university-inspired identity.
+description: A sitemap accessibility workspace with burgundy navigation, warm cream surfaces, and crimson actions.
 colors:
   ground: "#f8f5ef"
+  ground-deep: "#f1eae3"
   surface: "#fffdfa"
   shell: "#261b1e"
+  shell-raised: "#463036"
+  shell-line: "#59424a"
+  shell-text: "#fff7f2"
+  shell-muted: "#e7d3d4"
   ink: "#241c1e"
   muted: "#615653"
   line: "#e5dbd1"
@@ -20,11 +25,11 @@ colors:
   green-soft: "#e9f4ed"
 typography:
   display:
-    fontFamily: '"Barlow Condensed", "DM Sans", system-ui, sans-serif'
-    fontSize: "3.5rem"
-    fontWeight: 800
-    lineHeight: 0.97
-    letterSpacing: "-0.012em"
+    fontFamily: '"DM Sans", system-ui, sans-serif'
+    fontSize: "3.25rem"
+    fontWeight: 700
+    lineHeight: 1.03
+    letterSpacing: "-0.04em"
   body:
     fontFamily: '"DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: "1rem"
@@ -32,9 +37,9 @@ typography:
   title:
     fontFamily: '"DM Sans", system-ui, sans-serif'
     fontSize: "1.25rem"
-    fontWeight: 680
+    fontWeight: 700
     lineHeight: 1.3
-    letterSpacing: "-0.024em"
+    letterSpacing: "-0.026em"
   label:
     fontFamily: '"DM Sans", system-ui, sans-serif'
     fontSize: "0.875rem"
@@ -47,7 +52,7 @@ rounded:
 spacing:
   control-gap: "8px"
   panel-inline: "24px"
-  desktop-gutter: "32px"
+  desktop-gutter: "clamp(24px, 3vw, 52px)"
   mobile-gutter: "16px"
 components:
   button-primary:
@@ -63,44 +68,40 @@ components:
     rounded: "{rounded.panel}"
 ---
 
-# Design System: Access Atlas
+# Access Atlas design system
 
 ## Overview
 
-**Creative North Star: "The Campus Workbench"**
+The burgundy sidebar keeps navigation and scanner status in view. A sitemap diagram introduces the desktop and mobile checks on New scan. Cream panels hold forms and results, with crimson reserved for primary actions and selections.
 
-Warm cream, crimson actions, a dark burgundy shell and condensed page headings give the tool a clear identity. The workspace stays quiet and direct: people choose pages, follow checks, understand findings and share results. This replaces the earlier muted blue direction.
-
-The user requested light inspiration from [SEMO.edu](https://semo.edu/). This is an independent application identity, not a reproduction of the university website or a claim of affiliation.
-
-**Key Characteristics:**
+**Key characteristics**
 
 - Warm surfaces with clear rules and compact data rows.
-- Strong page titles; familiar labels and native controls.
+- Strong page titles, familiar labels and native controls.
 - Visible scan context and progressively revealed technical detail.
 - Task copy without promotional slogans or filler.
 
 ## Colors
 
-Crimson is the action and selection color. Use its deeper hover tone for interaction; use the pale accent surface for selected rows. The burgundy shell anchors navigation while cream separates the working area from near-white panels.
+Crimson is the action and selection color. Use its deeper tone for hover and the pale accent surface for selected rows. The burgundy shell anchors navigation while cream separates the working area from near-white panels.
 
-Ink and muted text form the reading hierarchy. Fine rules separate records; the stronger control line identifies editable fields. Green, amber and red communicate completion, incomplete coverage and failure respectively. Always include a readable status label; color alone carries no essential meaning. Normative values are in the frontmatter and map directly to `src/styles.css` custom properties.
+Ink and muted text form the reading hierarchy. Fine rules separate records, and the stronger control line identifies editable fields. Green, amber and red communicate completion, incomplete coverage and failure. Pair each status color with a readable label. Palette values in the frontmatter map to custom properties in `src/styles.css`.
 
 ## Typography
 
-Self-hosted **Barlow Condensed 800** provides page headings and the recent-scans title. Self-hosted **DM Sans 400–700** provides body text, labels, navigation and tables. Both use `font-display: swap` and retain sans-serif fallbacks.
+Self-hosted **DM Sans 400–700** provides headings, body text, labels, navigation and tables. It uses `font-display: swap` and retains sans-serif fallbacks.
 
-Page headings use the display role; setup enlarges its title to 4rem. At 700px and below, standard page headings become 2.75rem and setup headings 3.25rem. Working section headings use DM Sans. Tables and buttons generally use .875rem; metadata uses .8125rem. Numbers in tables, progress and history use tabular figures. Code alone uses monospace.
+Page headings use 3.25rem, with a 4.25rem title in the New scan masthead. At workspace widths of 42rem or less, they step down to 2.5rem and 2.75rem. Tables and buttons generally use .875rem, and secondary metadata uses .8125rem. Numbers in tables, progress and history use tabular figures. Code uses monospace.
 
-Font licenses are bundled in [OFL-Barlow-Condensed.txt](public/fonts/OFL-Barlow-Condensed.txt) and [OFL-DM-Sans.txt](public/fonts/OFL-DM-Sans.txt), both SIL Open Font License 1.1. Retain these files when distributing the self-hosted fonts.
+The DM Sans files include the SIL Open Font License 1.1. [DM Sans license](public/fonts/OFL-DM-Sans.txt)
 
 ## Layout
 
-The shared header and main area align within a 75rem maximum width. Desktop gutters are 32px, reduce to 24px at 870px, and become 16px at 700px. Main content begins below a compact horizontal header; page title and selected-scan picker identify the current task and data.
+A 14.5rem sidebar anchors the desktop layout. The main workspace fits within 83rem, with gutters from 24px to 52px. The page title and scan picker identify the current task and scan.
 
-New scan uses a broad setup area and a narrower recent-scans list when records exist. At 700px these stack. Working tabs use full-width sections, filters and compact rows. Long URLs wrap; tables keep horizontal overflow inside their own scroll regions. Mobile check tables consolidate device and count information into page metadata. Folder navigation preserves selection, names and status in three columns.
+New scan places the sitemap form and recent scans below the masthead. At workspace widths of 50rem or less, the two panels stack. Scan history places saved scans beside the selected record when the workspace is wide enough, with the selected item kept in view. Long URLs wrap, and wider tables scroll inside their containers. Narrow check tables include device information and counts below each page.
 
-At 700px navigation moves behind a labeled Menu control. Opening it reveals all five destinations beneath the brand. Mobile fields and standard buttons have a 44px minimum height. Panels and table headings reduce their padding; history becomes a two-column row and detail layouts stack.
+At window widths of 56rem or less, a compact header places the five destinations behind a labeled Menu control. At 43rem or less, the workspace gutter and panel padding reduce to 16px. Mobile fields and primary controls have at least 44px of height.
 
 ## Elevation & Depth
 
@@ -108,23 +109,23 @@ Panels are flat, separated by borders and surface color. Resting controls have n
 
 ## Shapes
 
-Panels use the shared radius token. Controls have moderately rounded corners; small badges use tighter corners. The circular brand mark and recent-scan arrows are limited signatures. Tables and lists use horizontal rules rather than a separate card for each record.
+Panels use the shared radius token. Controls have moderately rounded corners, and small badges use tighter corners. The custom A mark sits in a crimson tile and doubles as the tab favicon. Tables and lists use horizontal rules to separate records.
 
 ## Components
 
-**Navigation and focus.** The five destinations are New scan, Scan progress, Findings, Scan history and Reports. Active navigation has a warm light surface and `aria-current`. A skip link leads to main content. Tab changes focus the page heading; native dialogs support Escape and return focus. Shared focus is a 2px crimson outline offset 3px, with light outlines on the dark header and crimson setup area. Selected records include text or control state. Text selection, checkbox accent and scrollbar colors follow the palette.
+**Navigation and focus.** The five destinations are New scan, Scan progress, Findings, Scan history and Reports. Active navigation uses a crimson-tinted surface, a dot and `aria-current`. A skip link leads to main content. View changes focus the page heading. Native dialogs support Escape and return focus. Shared focus uses a 2px crimson outline offset 3px, with a light outline on burgundy surfaces. Selected records include text or control state. Text selection, checkbox accent and scrollbar colors follow the palette.
 
 **Buttons and fields.** Primary buttons are crimson with white text; secondary controls use the surface and stronger border; ghost controls reduce visual weight. Hover darkens primary actions and tints secondary actions. Disabled controls reduce opacity to .62. Native inputs and selects retain visible labels. Icons come from Lucide and accompany clear action labels or accessible names. Color transitions last 140ms only when reduced motion is not requested; loading spinners stop rotating under reduced motion.
 
-**New scan.** Lead with sitemap URL or file input. Preview the page inventory before creating a scan, with draft and start actions. Put exclusions, warnings, URL lists and help behind relevant disclosure. Show recent scans as compact actionable rows.
+**New scan.** Lead with sitemap URL or file input. Preview the page inventory before creating a scan, with draft and start actions. Put the URL list and exclusions behind disclosures. Show recent scans as actionable rows with a link to full history.
 
-**Scan progress.** Show scan status, native progress bar, completion counts and incomplete coverage. Keep pause, resume and recheck controls with their scan. Speed settings and technical measurements are secondary disclosures. Table and Folders share search, status filtering, selections and page-detail actions. Folder names are the sole row navigation controls; breadcrumbs expose the current location. Pagination appears only when more than one page exists. Refresh errors preserve loaded rows and offer Retry.
+**Scan progress.** Use the status heading, native meter, coverage counts and actions as one summary. Keep pause, resume and recheck controls with their scan. Disclose speed settings and technical measurements on request. Table and Folders share search, status filtering, selections and page-detail actions. Folder names open the folder, and breadcrumbs show its location. Pagination appears when more than one page exists.
 
 **Findings.** Start with issue types, then affected pages, device occurrences and plain-language explanations. Keep Issues, Needs review and Best practice distinguishable. Show visual previews on request. Rule details, selectors, markup and additional filters belong in disclosure controls. Returning to issue types preserves orientation.
 
 **Scan history.** Scan rows show name, source, date, status and pages with findings. Selection is explicit. Selected-scan actions open findings or recheck all pages. Comparison is inline; it names the comparison scan and separates finding changes from changed coverage. Compatibility advice appears when applicable. “No longer detected” does not assert that an issue is fixed.
 
-**Reports.** Lead with the HTML report, followed by data exports and saved page audits. Label formats and new-tab behavior. Keep technical audit files secondary. Reports retain coverage and automated-check limitations.
+**Reports.** Highlight the HTML report in a burgundy panel with a cream action. Put CSV and JSON exports below it and saved page audits in their own list. Label formats and new-tab behavior. Keep technical audit files secondary.
 
 **Feedback.** Provide nearby loading, empty and error states. Errors explain recovery, and stored data remains visible during recoverable refresh failures. Plain status words accompany semantic badges.
 

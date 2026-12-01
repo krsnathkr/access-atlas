@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { CircleAlert, ExternalLink, Loader2, X } from 'lucide-react';
-import { findingExplanation } from '../shared/findingExplanations';
+import { contrastReviewReason, findingExplanation, isContrastReview } from '../shared/findingExplanations';
 import type { Finding, PageCheck } from '../shared/types';
 import { VisualPreview } from './FindingsView';
 import { deviceLabel, formatDuration, formatNumber, Status } from './ui';
@@ -71,7 +71,8 @@ export default function PageDetails({ detail: { check, findings }, busy, onClose
 }
 
 function PageFinding({ finding }: { finding: Finding }) {
-  const explanation = findingExplanation(finding.ruleId);
+  const explanation = findingExplanation(finding.ruleId, finding.kind);
+  const contrastNeedsReview = isContrastReview(finding);
   return (
     <article className="finding-card">
       <div className="occurrence-heading">
@@ -86,8 +87,8 @@ function PageFinding({ finding }: { finding: Finding }) {
           <div><h5>Selector</h5><code className="code-block">{finding.selector || 'Entire page'}</code></div>
           <div><h5>HTML evidence</h5><pre className="code-block">{finding.html || 'No HTML snippet available.'}</pre></div>
         </div>
-        <p>{finding.failureSummary || finding.description}</p>
-        {finding.guidance && <p>{finding.guidance}</p>}
+        <p>{(contrastNeedsReview ? contrastReviewReason(finding) : finding.failureSummary) || finding.description}</p>
+        {finding.guidance && !contrastNeedsReview && <p>{finding.guidance}</p>}
         {finding.frame.length > 0 && <p>Frame {finding.frame.join(' → ')}</p>}
         <p>{finding.wcag.length > 0 ? `WCAG ${finding.wcag.join(', ')}` : finding.category === 'best-practice' ? 'Best practice' : ''}</p>
         <a className="text-link" href={finding.helpUrl} target="_blank" rel="noreferrer">Rule documentation <ExternalLink size={13} /></a>

@@ -32,6 +32,36 @@ test('nonHTML, HTTP404 and rate limits never become successful clean scans',asyn
   const missing=await auditor.audit(check('/pages/not-found'),config);assert.equal(missing.status,'skipped');assert.equal(missing.httpStatus,404);
   const limited=await auditor.audit(check('/pages/rate-limited'),config);assert.equal(limited.status,'failed');assert.equal(limited.transient,true);assert.equal(limited.httpStatus,429);
 });
+test('follows navigation from HTML 404 responses and preserves a genuine final 404', async () => {
+  const original = check('/pages/not-found-redirect');
+  const legacy = await auditor.audit(original, { ...config, policyVersion: '8' });
+  assert.equal(legacy.status, 'skipped');
+  assert.equal(legacy.httpStatus, 404);
+
+  for (const route of ['/pages/not-found-redirect', '/pages/not-found-redirect?immediate']) {
+    const recovered = await auditor.audit(check(route), config);
+    assert.equal(recovered.status, 'completed', JSON.stringify(recovered.warnings));
+    assert.equal(recovered.httpStatus, 200);
+    assert.equal(recovered.finalUrl, `${fixtures.baseUrl}/pages/lazy-frame-content`);
+    assert.ok(recovered.findings.some(finding => finding.ruleId === 'button-name'));
+  }
+
+  const policy9 = await auditor.audit(original, { ...config, policyVersion: '9' });
+  assert.equal(policy9.status, 'completed', JSON.stringify(policy9.warnings));
+  assert.equal(policy9.httpStatus, 200);
+
+  const missing = await auditor.audit(check('/pages/not-found'), config);
+  assert.equal(missing.status, 'skipped');
+  assert.equal(missing.httpStatus, 404);
+  assert.equal(missing.title, undefined);
+  assert.equal(missing.transient, false);
+  assert.deepEqual(missing.findings, []);
+  const temporary = await auditor.audit(check('/pages/not-found-retry'), config);
+  assert.equal(temporary.status, 'skipped');
+  assert.equal(temporary.httpStatus, 404);
+  assert.equal(temporary.retryAfterMs, 1000);
+  assert.equal(temporary.transient, true);
+});
 test('reachable iframe findings retain nested frame selectors',async()=>{
   const result=await auditor.audit(check('/pages/iframe'),config);assert.ok(result.findings.some(f=>f.ruleId==='image-alt'&&f.frame.length>0),JSON.stringify(result.findings));
 });
@@ -132,6 +162,86 @@ test('a proxy DNS error retries without being reported as a safety denial', asyn
     dnsAvailable = true;
     const recovered = await dnsAuditor.audit(httpCheck, config);
     assert.equal(recovered.status, 'completed', JSON.stringify(recovered.warnings));
+  } finally {
+    await dnsAuditor.close();
+  }
+});
+test('a failed Snapchat cookie-match request is background only for a hidden embedded frame', async () => {
+  const dnsAuditor = new PageAuditor(async () => {
+    throw Object.assign(new Error('Fixture DNS failure'), { code: 'ENOTFOUND' });
+  });
+  try {
+    const target = check('/pages/snap-cookie-match');
+    const current = await dnsAuditor.audit(target, config);
+    assert.equal(current.status, 'completed', JSON.stringify(current.warnings));
+    assert.match(current.warnings.join('\n'), /Background request failures: https:\/\/tr\.snapchat\.com\/cm\/i/);
+    assert.match(current.warnings.join('\n'), /DNS lookup failed for tr\.snapchat\.com \(ENOTFOUND\)/);
+    assert.ok(current.findings.some(finding => finding.ruleId === 'button-name'));
+
+    const historical = await dnsAuditor.audit(target, { ...config, policyVersion: '7' });
+    assert.equal(historical.status, 'partial', JSON.stringify(historical.warnings));
+
+    const visible = await dnsAuditor.audit(check('/pages/snap-cookie-match?visible'), config);
+    assert.equal(visible.status, 'partial', JSON.stringify(visible.warnings));
+    assert.match(visible.warnings.join('\n'), /resource request\(s\) failed while rendering: https:\/\/tr\.snapchat\.com\/cm\/i/);
+
+    for (const [variant, path] of [['partner', 's'], ['partner-cookie', 'p']] as const) {
+      const route = '/pages/snap-cookie-match?' + variant;
+      const endpoint = 'https://tr.snapchat.com/cm/' + path;
+      const partner = check(route);
+      const hiddenPartner = await dnsAuditor.audit(partner, config);
+      assert.equal(hiddenPartner.status, 'completed', JSON.stringify(hiddenPartner.warnings));
+      assert.ok(hiddenPartner.warnings.some(warning => warning.startsWith(`Background request failures: ${endpoint} (`)));
+      assert.doesNotMatch(hiddenPartner.warnings.join('\n'), /u_scsid=|pcid=/);
+
+      const previousPartner = await dnsAuditor.audit(partner, { ...config, policyVersion: '9' });
+      const visiblePartner = await dnsAuditor.audit(check(route + '&visible'), config);
+      for (const outcome of [previousPartner, visiblePartner]) {
+        assert.equal(outcome.status, 'partial', JSON.stringify(outcome.warnings));
+        assert.ok(outcome.warnings.some(warning => warning.includes(`failed while rendering: ${endpoint}?`)));
+      }
+    }
+  } finally {
+    await dnsAuditor.close();
+  }
+});
+test('a failed Snapchat page-view pixel retains its warning without reducing rendered coverage', async () => {
+  const dnsAuditor = new PageAuditor(async () => {
+    throw Object.assign(new Error('Fixture DNS failure'), { code: 'ENOTFOUND' });
+  });
+  try {
+    const target = check('/pages/snap-page-view');
+    const current = await dnsAuditor.audit(target, config);
+    assert.equal(current.status, 'completed', JSON.stringify(current.warnings));
+    assert.match(current.warnings.join('\n'), /Background request failures: https:\/\/tr\.snapchat\.com\/p \(/);
+    assert.doesNotMatch(current.warnings.join('\n'), /pid=|ev=PAGE_VIEW/);
+    assert.ok(current.findings.some(finding => finding.ruleId === 'button-name'));
+
+    const previous = await dnsAuditor.audit(target, { ...config, policyVersion: '9' });
+    const document = await dnsAuditor.audit(check('/pages/snap-page-view?document'), config);
+    const duplicate = await dnsAuditor.audit(check('/pages/snap-page-view?duplicate'), config);
+    for (const outcome of [previous, document, duplicate]) {
+      assert.equal(outcome.status, 'partial', JSON.stringify(outcome.warnings));
+      assert.match(outcome.warnings.join('\n'), /resource request\(s\) failed while rendering: https:\/\/tr\.snapchat\.com\/p\?/);
+    }
+  } finally {
+    await dnsAuditor.close();
+  }
+});
+test('a failed Google Analytics page-view event remains a warning after an otherwise complete audit', async () => {
+  const dnsAuditor = new PageAuditor(async () => {
+    throw Object.assign(new Error('Fixture DNS failure'), { code: 'ENOTFOUND' });
+  });
+  try {
+    const current = await dnsAuditor.audit(check('/pages/google-page-view'), config);
+    assert.equal(current.status, 'completed', JSON.stringify(current.warnings));
+    assert.match(current.warnings.join('\n'), /Background request failures: https:\/\/analytics\.google\.com\/g\/collect \(/);
+    assert.doesNotMatch(current.warnings.join('\n'), /tid=|en=page_view/);
+    assert.ok(current.findings.some(finding => finding.ruleId === 'button-name'));
+
+    const unknown = await dnsAuditor.audit(check('/pages/google-page-view?unknown'), config);
+    assert.equal(unknown.status, 'partial', JSON.stringify(unknown.warnings));
+    assert.match(unknown.warnings.join('\n'), /resource request\(s\) failed while rendering: https:\/\/analytics\.google\.com\/g\/collect\?/);
   } finally {
     await dnsAuditor.close();
   }

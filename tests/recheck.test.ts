@@ -61,6 +61,52 @@ test('default rechecks retain URL scope for table/folder selections and all sour
   } finally { f.close(); }
 });
 
+test('HTTP 404 rechecks include every matching page and device from saved results', () => {
+  const f = fixture();
+  try {
+    const urls = Array.from({ length: 203 }, (_, index) => `https://example.com/${index}`);
+    const source = { ...f.inventory, id: '404-source', urls, urlCount: urls.length };
+    f.store.saveInventory(source);
+    const scan = f.store.createScan(source, 'Missing pages', f.config);
+    const missing = [];
+    for (const [index, check] of [...f.store.iterateChecks(scan.id)].entries()) {
+      const notFound = check.device === (Math.floor(index / 2) % 2 ? 'mobile' : 'desktop');
+      if (notFound) missing.push({ url: check.url, device: check.device });
+      const httpStatus = notFound ? 404 : index % 3 === 0 ? 403 : 200;
+      const status = httpStatus === 200 ? 'partial' : 'skipped';
+      f.store.updateCheck({ ...check, status, httpStatus,
+        warnings: status === 'partial' ? ['Resource request failed: image.png (HTTP 404)'] : [] });
+    }
+    f.store.setStatus(scan.id, 'completed');
+    const before = [...f.store.iterateChecks(scan.id)];
+    assert.equal(f.store.getScan(scan.id)?.http404CheckCount, 203);
+    const recheck = f.store.createRecheck(scan.id, { httpStatus: 404 });
+    assert.equal(recheck.name, 'Missing pages — HTTP 404 recheck');
+    assert.equal(recheck.checkCount, 203);
+    assert.equal(recheck.pageCount, 203);
+    assert.equal(recheck.http404CheckCount, 0);
+    assert.deepEqual(recheck.config, { ...f.config, policyVersion: CURRENT_AUDIT_POLICY });
+    assert.deepEqual([...f.store.iterateChecks(recheck.id)].map(({ url, device }) => ({ url, device })), missing);
+    assert.deepEqual([...f.store.iterateChecks(scan.id)], before);
+  } finally { f.close(); }
+});
+
+test('invalid or empty HTTP 404 selections cannot create a recheck', () => {
+  const f = fixture();
+  try {
+    const before = snapshot(f.store);
+    assert.throws(() => f.store.createRecheck(f.scan.id, { httpStatus: 404 }), /Finish the scan/);
+    assert.throws(() => f.store.createRecheck(f.scan.id, { httpStatus: '404' }), /Only HTTP 404/);
+    assert.throws(() => f.store.createRecheck(f.scan.id, { httpStatus: 403 }), /Only HTTP 404/);
+    assert.throws(() => f.store.createRecheck(f.scan.id, { httpStatus: 404, checkIds: [f.checks[0].id] }), /Choose either/);
+    assert.deepEqual(snapshot(f.store), before);
+    f.store.setStatus(f.scan.id, 'completed');
+    const finished = snapshot(f.store);
+    assert.throws(() => f.store.createRecheck(f.scan.id, { httpStatus: 404 }), /no HTTP 404/);
+    assert.deepEqual(snapshot(f.store), finished);
+  } finally { f.close(); }
+});
+
 test('failed exact rechecks cannot overwrite original partial findings or raw results', () => {
   const f = fixture();
   try {

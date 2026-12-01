@@ -11,6 +11,7 @@ const parse = <T>(row: any): T | undefined => row ? JSON.parse(row.json) as T : 
 const now = () => new Date().toISOString();
 const digest = (input: string) => createHash('sha256').update(input).digest('hex').slice(0,24);
 type StoredScan = Scan & { runMs: number; activeSince?: number };
+const HTTP_404_CHECKS = "scan_id=? AND status='skipped' AND json_extract(json,'$.httpStatus')=404";
 export type ScanState = Pick<Scan, 'id' | 'status' | 'config' | 'startedAt'>;
 export class Store {
   readonly db: DatabaseSync;
@@ -58,15 +59,22 @@ export class Store {
   createScan(inventory: Inventory, name?: string, config = structuredClone(DEFAULT_CONFIG)): Scan {
     return this.createScanRecord(inventory, name, config);
   }
-  createRecheck(id: string, options: { checkIds?: unknown; exactChecks?: unknown } = {}): Scan {
+  createRecheck(id: string, options: { checkIds?: unknown; exactChecks?: unknown; httpStatus?: unknown } = {}): Scan {
     const previous = parse<StoredScan>(this.db.prepare('SELECT json FROM scans WHERE id=?').get(id));
     if (!previous) throw new Error('Scan not found.');
     const source = this.getInventory(previous.inventoryId);
     if (!source) throw new Error('Source inventory not found.');
     if (options.exactChecks !== undefined && typeof options.exactChecks !== 'boolean') throw new Error('exactChecks must be a boolean.');
     if (options.exactChecks && options.checkIds === undefined) throw new Error('Exact rechecks require selected page checks.');
-    let selected: PageCheck[] | undefined;
-    if (options.checkIds !== undefined) {
+    const recheck404 = options.httpStatus !== undefined;
+    let selected: Pick<PageCheck, 'url' | 'device'>[] | undefined;
+    if (recheck404) {
+      if (options.httpStatus !== 404) throw new Error('Only HTTP 404 checks can be rechecked by response status.');
+      if (options.checkIds !== undefined || options.exactChecks !== undefined) throw new Error('Choose either HTTP 404 checks or selected page checks.');
+      if (previous.status !== 'completed' && previous.status !== 'cancelled') throw new Error('Finish the scan before rechecking its HTTP 404 results.');
+      selected = this.db.prepare(`SELECT url, device FROM checks WHERE ${HTTP_404_CHECKS} ORDER BY rowid`).all(id) as Pick<PageCheck, 'url' | 'device'>[];
+      if (!selected.length) throw new Error('This scan has no HTTP 404 checks to recheck.');
+    } else if (options.checkIds !== undefined) {
       if (!Array.isArray(options.checkIds) || !options.checkIds.length || options.checkIds.length > 100000) throw new Error('Select one or more page checks to recheck.');
       selected = [];
       for (const checkId of new Set(options.checkIds)) {
@@ -79,14 +87,16 @@ export class Store {
     const inventory: Inventory = { ...source, id: randomUUID(), createdAt: now(), urls, urlCount: urls.length, duplicatesCount: 0 };
     // Exact selection affects only task creation. Keep the saved device settings
     // so a later URL-scoped recheck still covers the original configured devices.
-    return this.createScanRecord(inventory, `${previous.name} — recheck`, { ...previous.config, policyVersion: CURRENT_AUDIT_POLICY }, options.exactChecks ? selected : undefined, true);
+    const suffix = recheck404 ? ' — HTTP 404 recheck' : ' — recheck';
+    const name = recheck404 ? previous.name.slice(0, 150 - suffix.length) + suffix : previous.name + suffix;
+    return this.createScanRecord(inventory, name, { ...previous.config, policyVersion: CURRENT_AUDIT_POLICY }, recheck404 || options.exactChecks ? selected : undefined, true);
   }
   private createScanRecord(inventory: Inventory, name: string | undefined, config: ScanConfig, selected?: Pick<PageCheck, 'url' | 'device'>[], saveInventory = false): Scan {
     const targets = selected ?? inventory.urls.flatMap(url => config.devices.map(device => ({ url, device })));
     const id = randomUUID();
     const scan: StoredScan = { id, inventoryId: inventory.id, name: name?.trim().slice(0,150) || `${new URL(inventory.urls[0]).hostname} accessibility scan`,
       source: inventory.source, createdAt: now(), status: 'draft', config, pageCount: inventory.urlCount,
-      checkCount: targets.length, counts: { pending:0,running:0,completed:0,partial:0,skipped:0,failed:0,cancelled:0,violations:0,reviews:0,affectedPages:0 }, elapsedMs:0, runMs:0 };
+      checkCount: targets.length, counts: { pending:0,running:0,completed:0,partial:0,skipped:0,failed:0,cancelled:0,violations:0,reviews:0,affectedPages:0 }, http404CheckCount:0, elapsedMs:0, runMs:0 };
     this.transaction(() => {
       if (saveInventory) this.saveInventory(inventory);
       this.db.prepare('INSERT INTO scans VALUES(?,?,?,?)').run(id,scan.status,scan.createdAt,JSON.stringify(scan));
@@ -104,6 +114,7 @@ export class Store {
     for (const row of this.db.prepare('SELECT status,COUNT(*) AS n FROM checks WHERE scan_id=? GROUP BY status').all(id) as any[]) counts[row.status as CheckStatus] = Number(row.n);
     for (const row of this.db.prepare('SELECT kind,COUNT(*) AS n FROM findings WHERE scan_id=? GROUP BY kind').all(id) as any[]) { if (row.kind==='violation') counts.violations=Number(row.n); else counts.reviews=Number(row.n); }
     counts.affectedPages = Number((this.db.prepare('SELECT COUNT(DISTINCT url) AS n FROM findings WHERE scan_id=?').get(id) as any).n);
+    scan.http404CheckCount = counts.skipped ? Number(this.db.prepare(`SELECT COUNT(*) AS n FROM checks WHERE ${HTTP_404_CHECKS}`).get(id)?.n) : 0;
     scan.counts = counts; scan.elapsedMs = scan.runMs + (scan.activeSince ? Date.now()-scan.activeSince : 0);
     return scan;
   }
@@ -232,10 +243,15 @@ export class Store {
       const search = query.search.slice(0, 200);
       const pattern = `%${search}%`;
       if (table === 'findings') {
-        const ruleIds = matchingFindingExplanationRuleIds(search);
-        const plainCopyMatch = ruleIds.length ? ` OR rule_id IN (${ruleIds.map(() => '?').join(',')})` : '';
-        clauses.push(`(url LIKE ? OR rule_id LIKE ? OR json LIKE ?${plainCopyMatch})`);
-        args.push(pattern, pattern, pattern, ...ruleIds);
+        let findingSearch = 'url LIKE ? OR rule_id LIKE ? OR json LIKE ?';
+        args.push(pattern, pattern, pattern);
+        for (const kind of ['violation', 'review'] as const) {
+          const ruleIds = matchingFindingExplanationRuleIds(search, kind);
+          if (!ruleIds.length) continue;
+          findingSearch += ` OR (kind = ? AND rule_id IN (${ruleIds.map(() => '?').join(',')}))`;
+          args.push(kind, ...ruleIds);
+        }
+        clauses.push(`(${findingSearch})`);
       } else {
         clauses.push('url LIKE ?');
         args.push(pattern);

@@ -9,7 +9,7 @@ export interface ScanConfig {
   viewports: Record<Device, { width: number; height: number }>;
   versions: { browser: string; playwright: string; axe: string };
 }
-export const CURRENT_AUDIT_POLICY = '7';
+export const CURRENT_AUDIT_POLICY = '10';
 export const DEFAULT_CONFIG: ScanConfig = {
   devices: ['desktop','mobile'], standard: 'WCAG 2.2 AA', concurrency: 4, speedMode: 'auto', settleMs: 2500,
   navigationTimeoutMs: 30000, auditTimeoutMs: 30000, minIntervalMs: 1000, maxRetries: 1,
@@ -26,7 +26,7 @@ export interface ScanCounts extends Record<CheckStatus, number> { violations: nu
 export interface Scan {
   id: string; inventoryId: string; name: string; source: string; createdAt: string; startedAt?: string;
   finishedAt?: string; status: ScanStatus; config: ScanConfig; pageCount: number; checkCount: number;
-  counts: ScanCounts; elapsedMs: number;
+  counts: ScanCounts; http404CheckCount: number; elapsedMs: number;
 }
 export interface PageCheck {
   id: string; scanId: string; url: string; device: Device; status: CheckStatus; attempts: number;

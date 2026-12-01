@@ -74,7 +74,7 @@ app.post('/api/scans/:id/resume',async(req,res)=>{await queue.start(req.params.i
 app.post('/api/scans/:id/pause',(req,res)=>{queue.pause(req.params.id);res.json(store.getScan(req.params.id));});
 app.post('/api/scans/:id/cancel',(req,res)=>{queue.cancel(req.params.id);res.json(store.getScan(req.params.id));});
 app.post('/api/scans/:id/recheck',(req,res)=>{
-  res.status(201).json(store.createRecheck(req.params.id,{checkIds:req.body?.checkIds,exactChecks:req.body?.exactChecks}));
+  res.status(201).json(store.createRecheck(req.params.id,{checkIds:req.body?.checkIds,exactChecks:req.body?.exactChecks,httpStatus:req.body?.httpStatus}));
 });
 app.get('/api/scans/:id/checks',(req,res)=>res.json(store.checks(req.params.id,req.query)));
 app.get('/api/scans/:id/folder-checks',(req,res)=>res.json([...store.iterateChecks(req.params.id)].map(({id,scanId,url,device,status,title,error,warnings,attempts,violationCount,reviewCount})=>({id,scanId,url,device,status,title,error,warnings:warnings||[],attempts,violationCount,reviewCount}))));

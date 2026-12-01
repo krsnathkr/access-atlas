@@ -33,6 +33,53 @@ test('identifies actual Google CSP reports even when Chromium records type other
   assert.equal(isTelemetryRequest(request(report, 'GET', 'other', false, headers)), false);
 });
 
+test('matches page views with the observed request types and unambiguous identifiers', () => {
+  const snapView = 'https://tr.snapchat.com/p?pid=00000000-0000-0000-0000-000000000000&ev=PAGE_VIEW';
+  const googleView = 'https://analytics.google.com/g/collect?v=2&tid=G-FIXTURE&en=page_view';
+  for (const pageView of [request(snapView, 'GET', 'image'), request(googleView, 'POST', 'fetch')]) {
+    assert.equal(isTelemetryRequest(pageView, true), true);
+    assert.equal(isTelemetryRequest(pageView), false);
+  }
+  for (const candidate of [
+    request(snapView, 'GET', 'document', true),
+    request(snapView, 'GET', 'fetch'),
+    request(snapView + '&ev=PAGE_VIEW', 'GET', 'image'),
+    request(snapView.replace('00000000-', 'invalid-'), 'GET', 'image'),
+    request(googleView, 'POST', 'xhr'),
+    request(googleView, 'GET', 'fetch'),
+    request(googleView + '&tid=G-SECOND', 'POST', 'fetch'),
+    request(googleView.replace('/g/collect', '/g/content'), 'POST', 'fetch'),
+    request(googleView.replace('analytics.google.com', 'analytics.google.com.example.test'), 'POST', 'fetch'),
+    request(snapView.replace('https:', 'http:'), 'GET', 'image'),
+    request(googleView.replace('analytics.google.com', 'analytics.google.com:444'), 'POST', 'fetch'),
+    request(googleView.replace('https://', 'https://user@'), 'POST', 'fetch'),
+  ]) {
+    assert.equal(isTelemetryRequest(candidate, true), false, candidate.url());
+  }
+});
+
+test('recognizes only the observed Meta, TikTok and Roku tracking requests', () => {
+  const tiktok = 'https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=FIXTURE&lib=ttq';
+  const meta = 'https://connect.facebook.net/en_US/fbevents.js';
+  const rokuEvent = 'https://tags.w55c.net/ust';
+  const rokuConfig = 'https://cdn.ravm.tv/ust/ust_TESTFIXTURE1.config.json';
+  for (const tracker of [request(tiktok, 'GET', 'script'), request(meta, 'GET', 'script'), request(rokuEvent, 'POST', 'xhr'), request(rokuConfig, 'GET', 'xhr')]) {
+    assert.equal(isTelemetryRequest(tracker, true), true);
+    assert.equal(isTelemetryRequest(tracker), false);
+  }
+  for (const candidate of [
+    request(tiktok, 'GET', 'document', true),
+    request(meta.replace('fbevents.js', 'content.js'), 'GET', 'script'),
+    request(tiktok.replace('/i18n/pixel/events.js', '/embed.js'), 'GET', 'script'),
+    request(rokuEvent, 'POST', 'fetch'),
+    request(rokuEvent + '?content=other', 'POST', 'xhr'),
+    request(rokuConfig, 'GET', 'script'),
+    request(rokuConfig.replace('TESTFIXTURE1', 'invalid'), 'GET', 'xhr'),
+  ]) {
+    assert.equal(isTelemetryRequest(candidate, true), false, candidate.url());
+  }
+});
+
 test('preserves coverage warnings for navigations, rendering assets and unmatched endpoints', () => {
   for (const candidate of [
     request(spotify, 'GET', 'document', true),

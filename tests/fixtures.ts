@@ -45,12 +45,40 @@ export async function startFixtureServer(): Promise<FixtureServer> {
     if (url.pathname === '/pages/preview') {
       const control = `<button id="preview-button" style="width:44px;height:44px;${previewVariant === 'hidden' ? 'display:none' : ''}"></button>`;
       const controls = previewVariant === 'missing' ? '' : previewVariant === 'ambiguous' ? control + control : control;
-      return send(200, `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title></title></head><body><main><h1>Preview fixture</h1><div style="height:2200px"></div>${controls}<iframe title="Preview frame" src="/pages/preview-frame"></iframe></main></body></html>`, 'text/html');
+      const contrastExamples = `<p id="unmeasured-text" style="color:#777;background:linear-gradient(90deg,#fff,#000)">Text over a gradient</p><p id="low-contrast-text" style="color:#bbb;background:#fff">Measurably low contrast</p>`;
+      return send(200, `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title></title></head><body><main><h1>Preview fixture</h1>${contrastExamples}<div style="height:2200px"></div>${controls}<iframe title="Preview frame" src="/pages/preview-frame"></iframe></main></body></html>`, 'text/html');
     }
     if (url.pathname === '/pages/preview-frame') return send(200, '<!doctype html><html lang="en"><title>Inside the preview frame</title><main><button id="frame-button" style="width:44px;height:44px"></button></main></html>', 'text/html');
     if (url.pathname === '/pages/frame-content') return send(200, '<!doctype html><html><body><img src="x"></body></html>', 'text/html; charset=utf-8');
     if (url.pathname === '/pages/lazy-frame') return send(200, '<!doctype html><html lang="en"><title>Lazy frame</title><main><h1>Lazy frame</h1><div style="height:9000px"></div><iframe title="Example" loading="lazy" src="/pages/lazy-frame-content"></iframe></main></html>', 'text/html');
     if (url.pathname === '/pages/lazy-frame-content') return send(200, '<!doctype html><html lang="en"><title>Frame content</title><main><button></button></main></html>', 'text/html');
+    if (url.pathname === '/pages/snap-cookie-match') {
+      const presentation = url.searchParams.has('visible') ? '' : ' aria-hidden="true" role="presentation" style="display:none"';
+      const uuid = '00000000-0000-0000-0000-000000000000';
+      const identifiers = `u_scsid=${uuid}&amp;u_sclid=${uuid}`;
+      let source = `https://tr.snapchat.com/cm/i?pid=${uuid}&amp;${identifiers}`;
+      if (url.searchParams.has('partner')) {
+        source = `https://tr.snapchat.com/cm/s?bt=00000000&amp;pnid=000&amp;cb=1796064656855&amp;${identifiers}`;
+      }
+      if (url.searchParams.has('partner-cookie')) {
+        source = `https://tr.snapchat.com/cm/p?rand=1796064656855&amp;pnid=000&amp;pcid=${uuid}`;
+      }
+      return send(200, `<!doctype html><html lang="en"><title>Frame fixture</title><main><h1>Frame fixture</h1><button></button><iframe title="Example"${presentation} src="${source}"></iframe></main></html>`, 'text/html');
+    }
+    if (url.pathname === '/pages/snap-page-view') {
+      const uuid = '00000000-0000-0000-0000-000000000000';
+      const target = 'https://tr.snapchat.com/p?pid=' + uuid + '&ev=PAGE_VIEW';
+      const request = url.searchParams.has('document')
+        ? `<iframe title="Example content" src="${target.replaceAll('&', '&amp;')}"></iframe>`
+        : `<script>new Image(1, 1).src = ${JSON.stringify(url.searchParams.has('duplicate') ? target + '&ev=PAGE_VIEW' : target)};</script>`;
+      return send(200, `<!doctype html><html lang="en"><title>Page view fixture</title><main><h1>Page view fixture</h1><button></button>${request}</main></html>`, 'text/html');
+    }
+    if (url.pathname === '/pages/google-page-view') {
+      const event = url.searchParams.has('unknown') ? 'unknown' : 'page_view';
+      const target = 'https://analytics.google.com/g/collect?v=2&tid=G-FIXTURE&en=' + event;
+      const script = `fetch(${JSON.stringify(target)}, { method: 'POST', mode: 'no-cors', keepalive: true }).catch(() => {});`;
+      return send(200, `<!doctype html><html lang="en"><title>Page view fixture</title><main><h1>Page view fixture</h1><button></button><script>${script}</script></main></html>`, 'text/html');
+    }
     if (url.pathname === '/pages/missing-frame') return send(200, '<!doctype html><html lang="en"><title>Missing frame</title><main><h1>Missing frame</h1><iframe title="Example" src="/pages/not-found"></iframe></main></html>', 'text/html');
     if (url.pathname === '/pages/svg-object') return send(200, '<!doctype html><html lang="en"><title>Embedded SVG</title><main><h1>Embedded SVG</h1><object id="badge" title="Badge" type="image/svg+xml" data="/fixtures/badge.svg" width="160" height="90"></object></main>', 'text/html');
     if (url.pathname === '/fixtures/badge.svg') return send(200, '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><a id="unnamed-svg-link" href="/pages/good"><rect x="5" y="5" width="70" height="45" fill="blue"/></a></svg>', 'image/svg+xml');
@@ -83,6 +111,15 @@ export async function startFixtureServer(): Promise<FixtureServer> {
     if (url.pathname === '/pages/redirect') { res.writeHead(302, { location: '/pages/good' }); return res.end(); }
     if (url.pathname === '/pages/document.pdf') return send(200, '%PDF-1.4\n% fixture\n', 'application/pdf');
     if (url.pathname === '/pages/not-found') return send(404, '<h1>Not found</h1>', 'text/html');
+    if (url.pathname === '/pages/not-found-redirect') {
+      const redirect = "location.replace('/pages/lazy-frame-content')";
+      const script = url.searchParams.has('immediate') ? redirect : `addEventListener('DOMContentLoaded', () => setTimeout(() => ${redirect}, 120))`;
+      return send(404, `<!doctype html><title>Moved</title><script>${script}</script><h1>Moved</h1>`, 'text/html');
+    }
+    if (url.pathname === '/pages/not-found-retry') {
+      res.setHeader('Retry-After', '1');
+      return send(404, 'Temporarily missing', 'text/plain');
+    }
     if (url.pathname === '/pages/rate-limited') return send(429, 'slow down', 'text/plain');
     if (url.pathname === '/pages/heading-style') {
       const stylesheet = new URL('/fixture.css', base);

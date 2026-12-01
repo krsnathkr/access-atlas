@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-20T17:51:36.630655+00:00",
-  "title": "Design System: Access Atlas",
+  "generatedAt": "2026-11-30T18:15:45.106066+00:00",
+  "title": "Access Atlas design system",
   "extensions": {
     "shadows": [
       {
@@ -24,12 +24,20 @@
     ],
     "breakpoints": [
       {
-        "name": "compact-desktop",
-        "value": "870px"
+        "name": "header-menu",
+        "value": "56rem"
       },
       {
-        "name": "mobile",
-        "value": "700px"
+        "name": "compact-gutters",
+        "value": "43rem"
+      },
+      {
+        "name": "stacked-setup",
+        "value": "50rem workspace"
+      },
+      {
+        "name": "side-by-side-history",
+        "value": "960px workspace"
       }
     ]
   },
@@ -45,9 +53,9 @@
     {
       "name": "Selected navigation",
       "kind": "nav",
-      "description": "Warm selected destination on a burgundy header.",
+      "description": "Current destination in the burgundy sidebar.",
       "html": "<nav class=\"sample-nav\"><button aria-current=\"page\">Findings</button><button>Reports</button></nav>",
-      "css": ".sample-nav{display:flex;gap:4px;padding:12px;background:var(--shell,#261b1e)}.sample-nav button{font:600 14px/1.5 \"DM Sans\",system-ui,sans-serif;min-height:42px;padding:0 14px;border:0;border-radius:8px;background:transparent;color:#f4e9e7;cursor:pointer}.sample-nav button:hover{background:#463036;color:white}.sample-nav button[aria-current]{background:#fff6f0;color:var(--ink,#241c1e);font-weight:700}.sample-nav button:focus-visible{outline:2px solid #fff7f2;outline-offset:3px}"
+      "css": ".sample-nav{display:grid;gap:5px;width:232px;padding:16px;background:var(--shell,#261b1e)}.sample-nav button{font:580 14px/1.5 \"DM Sans\",system-ui,sans-serif;min-height:46px;padding:6px 25px 6px 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:#e7d3d4;text-align:start;cursor:pointer;position:relative}.sample-nav button:hover{background:#463036;color:white}.sample-nav button[aria-current]{background:color-mix(in srgb,var(--accent,#b3193b) 28%,var(--shell,#261b1e));border-color:#714451;color:#fff7f2;font-weight:700}.sample-nav button[aria-current]::after{content:\"\";position:absolute;inset-inline-end:13px;top:calc(50% - 3px);width:6px;height:6px;border-radius:50%;background:#f3ced7}.sample-nav button:focus-visible{outline:2px solid #fff7f2;outline-offset:3px}"
     },
     {
       "name": "Sitemap input",
@@ -58,11 +66,10 @@
     }
   ],
   "narrative": {
-    "northStar": "The Campus Workbench",
-    "overview": "Warm cream, crimson actions, a dark burgundy shell and condensed page headings give the tool a clear identity. The workspace stays quiet and direct: people choose pages, follow checks, understand findings and share results. This replaces the earlier muted blue direction.\n\nThe user requested light inspiration from [SEMO.edu](https://semo.edu/). This is an independent application identity, not a reproduction of the university website or a claim of affiliation.",
+    "overview": "The burgundy sidebar keeps navigation and scanner status in view. A sitemap diagram introduces the desktop and mobile checks on New scan. Cream panels hold forms and results, with crimson reserved for primary actions and selections.",
     "keyCharacteristics": [
       "Warm surfaces with clear rules and compact data rows.",
-      "Strong page titles; familiar labels and native controls.",
+      "Strong page titles, familiar labels and native controls.",
       "Visible scan context and progressively revealed technical detail.",
       "Task copy without promotional slogans or filler."
     ],

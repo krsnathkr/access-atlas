@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Folder, List, Pause, Play, RefreshCw } from 'lucide-react';
 import type { PageCheck, Paged, Scan, SpeedStatus } from '../shared/types';
 import FolderChecks from './FolderChecks';
+import './scans.css';
 import { api, query, Status, statusLabel, Pagination, SearchBox, formatDuration, formatNumber, deviceLabel, PAGE_SIZE } from './ui';
 
 type ScanAction = 'start' | 'pause' | 'resume' | 'cancel';
@@ -12,6 +13,7 @@ type Props = {
   onScanAction: (action: ScanAction) => void;
   onSpeedChoice: (value: string) => void;
   onRecheck: (ids: string[]) => void;
+  onRecheckNotFound: () => void;
   onFindings: () => void;
   onDetail: (check: PageCheck) => void;
 };
@@ -90,7 +92,7 @@ function ScanSettings({ scan, disabled, onChange }: {
   );
 }
 
-export default function ScanProgress({ scan, visible, busy, onScanAction, onSpeedChoice, onRecheck, onFindings, onDetail }: Props) {
+export default function ScanProgress({ scan, visible, busy, onScanAction, onSpeedChoice, onRecheck, onRecheckNotFound, onFindings, onDetail }: Props) {
   const [checkView, setCheckView] = useState<'table' | 'folders'>(() => localStorage.getItem('atlas-check-view') === 'folders' ? 'folders' : 'table');
   const [checks, setChecks] = useState<{ key: string; page: Paged<PageCheck> }>();
   const [page, setPage] = useState(1);
@@ -202,13 +204,22 @@ export default function ScanProgress({ scan, visible, busy, onScanAction, onSpee
           {scan.status === 'paused' && <button className="button primary small" disabled={!!busy} onClick={() => onScanAction('resume')}><Play size={14} />Resume</button>}
           {configurable && <button className="button ghost small" disabled={!!busy} onClick={() => onScanAction('cancel')}>Cancel scan</button>}
           {showFindings && <button className={`button ${configurable ? 'secondary' : 'primary'} small`} onClick={onFindings}>View findings<ArrowRight size={14} /></button>}
+          {!configurable && scan.http404CheckCount > 0 && (
+            <button type="button" className="button secondary small" disabled={!!busy} onClick={onRecheckNotFound}>
+              <RefreshCw size={14} aria-hidden="true" />
+              {scan.http404CheckCount === 1 ? 'Recheck 1 HTTP 404 check' : `Recheck all ${formatNumber(scan.http404CheckCount)} HTTP 404 checks`}
+            </button>
+          )}
         </div>
         {configurable && visible && <ScanSettings scan={scan} disabled={!!busy} onChange={onSpeedChoice} />}
       </section>
 
       <section className="panel page-checks-panel" aria-labelledby="page-checks-title">
         <div className="table-heading">
-          <h2 id="page-checks-title" tabIndex={-1} ref={checksTitle}>Page checks</h2>
+          <div>
+            <h2 id="page-checks-title" tabIndex={-1} ref={checksTitle}>Page checks</h2>
+            <p>Select checks to recheck a specific group of pages.</p>
+          </div>
           <div className="page-check-actions">
             <div className="view-toggle" role="group" aria-label="Page checks view">
               <button aria-pressed={checkView === 'table'} onClick={() => setCheckView('table')}><List size={15} />Table</button>

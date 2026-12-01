@@ -10,13 +10,14 @@ import { CURRENT_AUDIT_POLICY } from '../shared/types.js';
 import { assertSafeUrl, DestinationResolutionError, resolveSafeDestination, type AddressResolver } from './safety.js';
 import { captureFinding, type FindingPreviewCapture } from './findingPreview.js';
 import { guidanceFor } from './guidance.js';
-import { isTelemetryRequest } from './resourceDiagnostics.js';
+import { isSnapchatCookieMatchRequest, isTelemetryRequest } from './resourceDiagnostics.js';
 import { auditEmbeddedSvgObject } from './embeddedSvg.js';
 
 const require = createRequire(import.meta.url);
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 const WCAG_TAGS = new Set(TAGS.filter(tag => tag !== 'best-practice'));
 const TRANSIENT_BROWSER_ERROR = /timeout|ERR_(?:CONNECTION|NETWORK|NAME_NOT_RESOLVED|TIMED_OUT|INTERNET_DISCONNECTED|EMPTY_RESPONSE|TUNNEL_CONNECTION_FAILED)|browser has been closed|Target closed/i;
+const HTML_CONTENT_TYPE = /^(text\/html|application\/xhtml\+xml)(?:;|$)/i;
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 const retryAfter = (value: string | undefined): number | undefined => {
   if (!value) return undefined;
@@ -37,6 +38,22 @@ function isBackgroundRequest(request: Request, reason: string, includeMetaLogger
   return reason === 'net::ERR_BLOCKED_BY_ORB' && request.resourceType() === 'script'
     && url === 'https://www.marinsoftware.com/'
     && /^https:\/\/tag\.marinsm\.com\/serve\/[0-9a-f]+\.js$/i.test(request.redirectedFrom()?.url() ?? '');
+}
+
+async function isHiddenChildFrame(request: Request): Promise<boolean> {
+  try {
+    const frame = request.frame();
+    if (!frame.parentFrame() || frame.isDetached()) return false;
+    const element = await frame.frameElement();
+    try {
+      return await element.evaluate(node => node instanceof HTMLIFrameElement
+        && node.getAttribute('aria-hidden') === 'true' && !node.checkVisibility({ visibilityProperty: true }));
+    } finally {
+      await element.dispose();
+    }
+  } catch {
+    return false;
+  }
 }
 
 const VIMEO_FRAME_EXCLUSION = 'data-access-atlas-vimeo-excluded';
@@ -270,7 +287,7 @@ export class PageAuditor {
     let context: BrowserContext | undefined;
     let proxy: Awaited<ReturnType<typeof createPublicProxy>> | undefined;
     const blocked = new Map<string, string>();
-    const omitted = ['4', '5', '6', CURRENT_AUDIT_POLICY].includes(config.policyVersion) ? new Set<string>() : undefined;
+    const omitted = ['4', '5', '6', '7', '8', '9', CURRENT_AUDIT_POLICY].includes(config.policyVersion) ? new Set<string>() : undefined;
     let stopped = false;
     const abort = () => { stopped = true; void context?.close().catch(() => {}); };
     const timer = setTimeout(abort, Math.min(90000, config.navigationTimeoutMs + config.settleMs + 15000));
@@ -316,8 +333,12 @@ export class PageAuditor {
     const blocked = new Map<string, string>();
     const failedResources = new Set<string>();
     const failedBackgroundRequests = new Set<string>();
-    const currentPolicy = config.policyVersion === CURRENT_AUDIT_POLICY;
-    const mediaOnlyPreload = currentPolicy || config.policyVersion === '6';
+    const cookieMatchFailures: Promise<void>[] = [];
+    const updatedTelemetry = config.policyVersion === CURRENT_AUDIT_POLICY;
+    const settleHttp404 = updatedTelemetry || config.policyVersion === '9';
+    const cookieMatchTelemetry = settleHttp404 || config.policyVersion === '8';
+    const scanEmbeddedSvg = cookieMatchTelemetry || config.policyVersion === '7';
+    const mediaOnlyPreload = scanEmbeddedSvg || config.policyVersion === '6';
     const expandedCoverage = mediaOnlyPreload || config.policyVersion === '5';
     const excludeVimeo = expandedCoverage || config.policyVersion === '4';
     const improvedCoverage = excludeVimeo || ['2', '3'].includes(config.policyVersion);
@@ -329,15 +350,25 @@ export class PageAuditor {
       outcome.error = VIMEO_SKIP;
       return outcome;
     };
-    const recordRequestFailure = (request: Request, reason: string) => {
-      if (omittedVimeo && isVimeoUrl(request.url())) return;
-      const background = (improvedCoverage && isBackgroundRequest(request, reason, excludeVimeo || config.policyVersion === '3'))
-        || (expandedCoverage && isTelemetryRequest(request));
+    const saveRequestFailure = (request: Request, reason: string, background: boolean) => {
       if (background) {
         failedBackgroundRequests.add(`${request.url().split('?')[0]} (${reason})`);
       } else {
         failedResources.add(mediaOnlyPreload || reason.startsWith('HTTP ') ? `${request.url()} (${reason})` : request.url());
       }
+    };
+    const recordRequestFailure = (request: Request, reason: string) => {
+      if (omittedVimeo && isVimeoUrl(request.url())) return;
+      if (cookieMatchTelemetry && isSnapchatCookieMatchRequest(request, updatedTelemetry)) {
+        // Snap uses a hidden iframe for this cookie-matching call. A failed request
+        // can be reported before the frame inspection sees its document.
+        cookieMatchFailures.push(isHiddenChildFrame(request)
+          .then(hidden => saveRequestFailure(request, reason, hidden)));
+        return;
+      }
+      const background = (improvedCoverage && isBackgroundRequest(request, reason, excludeVimeo || config.policyVersion === '3'))
+        || (expandedCoverage && isTelemetryRequest(request, updatedTelemetry));
+      saveRequestFailure(request, reason, background);
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const abort = () => { aborted = true; void context?.close().catch(() => {}); };
@@ -374,7 +405,10 @@ export class PageAuditor {
       timer = setTimeout(() => { timedOut = true; void context?.close().catch(() => {}); },
         config.navigationTimeoutMs + config.settleMs + config.auditTimeoutMs + 10000);
       let navigationError: unknown;
-      try { lastResponse = await page.goto(check.url, { waitUntil: 'domcontentloaded', timeout: config.navigationTimeoutMs }) ?? lastResponse; }
+      try {
+        const initialResponse = await page.goto(check.url, { waitUntil: 'domcontentloaded', timeout: config.navigationTimeoutMs });
+        lastResponse ??= initialResponse ?? undefined;
+      }
       catch (error) { navigationError = error; }
       const initialVimeo = vimeoNavigations.get(page.mainFrame());
       if (initialVimeo) return skipVimeo(initialVimeo);
@@ -394,11 +428,15 @@ export class PageAuditor {
         outcome.transient = true;
         throw new Error(`Server returned HTTP ${outcome.httpStatus}; this page was not audited.`);
       }
-      if (outcome.httpStatus && outcome.httpStatus >= 400) {
+      // A site can still redirect from an HTML error page during the normal settle window.
+      const settlingNotFound = settleHttp404 && outcome.httpStatus === 404 && !downloaded
+        && (!outcome.contentType || HTML_CONTENT_TYPE.test(outcome.contentType));
+      if (outcome.httpStatus && outcome.httpStatus >= 400 && !settlingNotFound) {
         outcome.status = 'skipped'; outcome.error = `Server returned HTTP ${outcome.httpStatus}; the requested page was not audited.`;
+        if (settleHttp404 && outcome.httpStatus === 404 && outcome.retryAfterMs !== undefined) outcome.transient = true;
         return outcome;
       }
-      if (downloaded || (outcome.contentType && !/^(text\/html|application\/xhtml\+xml)(?:;|$)/i.test(outcome.contentType))) {
+      if (downloaded || (outcome.contentType && !HTML_CONTENT_TYPE.test(outcome.contentType))) {
         outcome.status = 'skipped'; outcome.error = downloaded ? 'The URL started a download; document accessibility requires a separate review.' : `Non-HTML response (${outcome.contentType}); document accessibility requires a separate review.`;
         return outcome;
       }
@@ -411,7 +449,6 @@ export class PageAuditor {
       await page.waitForTimeout(config.settleMs);
       const settledVimeo = vimeoNavigations.get(page.mainFrame());
       if (settledVimeo) return skipVimeo(settledVimeo);
-      outcome.title = await page.title();
       outcome.finalUrl = page.url();
       await assertSafeUrl(outcome.finalUrl);
       // Client-side navigation during settling can replace the main response.
@@ -426,16 +463,18 @@ export class PageAuditor {
         return outcome;
       }
       if (outcome.httpStatus && outcome.httpStatus >= 400) {
-        outcome.transient = [408, 425, 429, 500, 502, 503, 504].includes(outcome.httpStatus);
-        outcome.status = outcome.transient ? 'failed' : 'skipped';
+        const unavailable = [408, 425, 429, 500, 502, 503, 504].includes(outcome.httpStatus);
+        outcome.transient = unavailable || (settleHttp404 && outcome.httpStatus === 404 && outcome.retryAfterMs !== undefined);
+        outcome.status = unavailable ? 'failed' : 'skipped';
         outcome.error = `The rendered page returned HTTP ${outcome.httpStatus}; it was not audited.`;
         return outcome;
       }
       if (!outcome.contentType) outcome.contentType = await page.evaluate(() => document.contentType);
-      if (!/^(text\/html|application\/xhtml\+xml)(?:;|$)/i.test(outcome.contentType)) {
+      if (!HTML_CONTENT_TYPE.test(outcome.contentType)) {
         outcome.status = 'skipped'; outcome.error = `Non-HTML rendered response (${outcome.contentType}); document accessibility requires a separate review.`;
         return outcome;
       }
+      outcome.title = await page.title();
       // Require both an exact interstitial title and a challenge-specific DOM marker.
       // A CAPTCHA embedded in an otherwise normal page must still be audited.
       const challengeTitle = /^(?:just a moment(?:\.{3}|…)?|attention required!(?:\s*\|\s*cloudflare)?|verify you are human[.!]?|access denied[.!]?)$/i.test(outcome.title.trim());
@@ -451,7 +490,7 @@ export class PageAuditor {
         }
       }
       const frameCoverage = await Promise.all(page.frames().filter(frame => frame !== page.mainFrame())
-        .map(frame => inspectFrame(frame, improvedCoverage, expandedCoverage, currentPolicy, omittedVimeo, vimeoNavigations.get(frame))));
+        .map(frame => inspectFrame(frame, improvedCoverage, expandedCoverage, scanEmbeddedSvg, omittedVimeo, vimeoNavigations.get(frame))));
       for (const frame of frameCoverage) {
         if (frame.gap) { warnings.push(`Embedded frame coverage unavailable: ${frame.gap}`); partial = true; }
         if (frame.background) warnings.push(frame.background);
@@ -502,6 +541,7 @@ export class PageAuditor {
           if (rule.id === 'frame-tested') { partial = true; warnings.push('axe reported an embedded document it could not test. The frame was retained for manual review.'); }
         }
       }
+      await Promise.all(cookieMatchFailures);
       for (const entry of networkProxy.blocked) blocked.set(entry, 'Blocked by network proxy');
       if (blocked.size) { partial = true; warnings.push(`${blocked.size} network destination(s) were blocked by the public-URL safety policy: ${[...blocked].map(([url, reason]) => `${url}: ${reason}`).join('; ')}`); }
       if (failedResources.size) { partial = true; warnings.push(`${failedResources.size} resource request(s) failed while rendering: ${[...failedResources].join('; ')}`); }

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, CircleAlert, FileSearch, Layers3, Loader2, RefreshCw } from 'lucide-react';
+import './scans.css';
 import type { Comparison, Scan } from '../shared/types';
 import { Status, Pagination, formatDate, formatNumber, PAGE_SIZE } from './ui';
 
 type Props = {
   scans: Scan[];
   scan: Scan;
+  visible: boolean;
   busy: string;
   onSelect: (id: string) => void;
   onFindings: () => void;
@@ -16,7 +18,7 @@ const changeLabels: Record<Comparison['entries'][number]['change'], string> = {
   new: 'New', persistent: 'Still detected', 'no-longer-detected': 'No longer detected', 'coverage-changed': 'Coverage changed'
 };
 
-export default function ScanHistory({ scans, scan, busy, onSelect, onFindings, onRecheck, onCompare }: Props) {
+export default function ScanHistory({ scans, scan, visible, busy, onSelect, onFindings, onRecheck, onCompare }: Props) {
   const [baseline, setBaseline] = useState('');
   const [comparison, setComparison] = useState<Comparison>();
   const [comparisonPage, setComparisonPage] = useState(1);
@@ -24,12 +26,25 @@ export default function ScanHistory({ scans, scan, busy, onSelect, onFindings, o
   const [comparing, setComparing] = useState(false);
   const [error, setError] = useState('');
   const request = useRef(0);
+  const historyList = useRef<HTMLDivElement>(null);
+  const selectedItem = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     request.current += 1;
     setBaseline(''); setComparison(undefined); setError(''); setComparing(false);
     setComparisonPage(1); setCoveragePage(1);
     return () => { request.current += 1; };
   }, [scan.id]);
+
+  useEffect(() => {
+    const list = historyList.current;
+    const selected = selectedItem.current;
+    if (!visible || !list || !selected) return;
+    const viewport = list.getBoundingClientRect();
+    const row = selected.getBoundingClientRect();
+    if (row.top < viewport.top) list.scrollTop += row.top - viewport.top;
+    else if (row.bottom > viewport.bottom) list.scrollTop += row.bottom - viewport.bottom;
+  }, [scan.id, visible]);
+
   const compare = async () => {
     const id = ++request.current;
     setComparing(true); setError(''); setComparison(undefined);
@@ -43,13 +58,14 @@ export default function ScanHistory({ scans, scan, busy, onSelect, onFindings, o
   const alternatives = scans.filter(item => item.id !== scan.id);
   const disabled = Boolean(busy) || comparing;
   return <div className="scan-history">
-    <section className="panel" aria-label="Saved scans">
+    <section className="panel saved-scans-panel" aria-label="Saved scans">
       <div className="table-heading"><h2>Saved scans</h2><span className="muted">{formatNumber(scans.length)} {scans.length === 1 ? 'scan' : 'scans'}</span></div>
-      <div className="history-list">{scans.map(item => <button
+      <div className="history-list" ref={historyList}>{scans.map(item => <button
         type="button" className={`history-item ${scan.id === item.id ? 'selected' : ''}`}
-        key={item.id} aria-pressed={scan.id === item.id} onClick={() => onSelect(item.id)}
+        key={item.id} ref={scan.id === item.id ? selectedItem : undefined}
+        aria-pressed={scan.id === item.id} onClick={() => onSelect(item.id)}
       >
-        <span className="history-copy"><strong>{item.name}</strong><small>{item.source}</small><span>{formatDate(item.createdAt)} · {formatNumber(item.pageCount)} pages</span></span>
+        <span className="history-copy"><strong>{item.name}</strong><small>{item.source}</small><span>{formatDate(item.createdAt)} · {formatNumber(item.pageCount)} {item.pageCount === 1 ? 'page' : 'pages'}</span></span>
         <Status value={item.status} />
         <span className="history-metric"><strong>{formatNumber(item.counts.affectedPages)}</strong><small>pages with findings</small></span>
         <span className="history-selected">{scan.id === item.id ? <><Check size={16} aria-hidden="true" /> Selected</> : <><span className="sr-only">Select scan</span><ArrowRight size={17} aria-hidden="true" /></>}</span>
@@ -57,6 +73,7 @@ export default function ScanHistory({ scans, scan, busy, onSelect, onFindings, o
     </section>
     <section className="panel selected-scan-panel" aria-labelledby="selected-scan-heading">
       <div className="table-heading"><div><h2 id="selected-scan-heading">{scan.name}</h2></div><Status value={scan.status} /></div>
+      <div className="selected-scan-context"><p>{scan.source}</p><span>{formatDate(scan.createdAt)} · {formatNumber(scan.pageCount)} {scan.pageCount === 1 ? 'page' : 'pages'}</span></div>
       <div className="selected-scan-actions">
         <button type="button" className="button primary" onClick={onFindings}><FileSearch size={16} />View findings</button>
         <button type="button" className="button secondary" disabled={disabled} onClick={onRecheck}><RefreshCw size={16} />Recheck all pages</button>

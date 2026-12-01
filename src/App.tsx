@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CircleAlert, Menu, ScanLine, X } from 'lucide-react';
+import { Activity, CircleAlert, FileText, History, ListChecks, Menu, Plus, X } from 'lucide-react';
 import type { Comparison, Finding, Inspection, PageCheck, Scan } from '../shared/types';
 import FindingsView from './FindingsView';
 import PageDetails from './PageDetails';
@@ -10,11 +10,11 @@ import ScanSetup from './ScanSetup';
 import { api, formatDate } from './ui';
 
 const views = [
-  { id: 'new', label: 'New scan' },
-  { id: 'progress', label: 'Scan progress' },
-  { id: 'findings', label: 'Findings' },
-  { id: 'history', label: 'Scan history' },
-  { id: 'reports', label: 'Reports' },
+  { id: 'new', label: 'New scan', icon: Plus },
+  { id: 'progress', label: 'Scan progress', icon: Activity },
+  { id: 'findings', label: 'Findings', icon: ListChecks },
+  { id: 'history', label: 'Scan history', icon: History },
+  { id: 'reports', label: 'Reports', icon: FileText },
 ] as const;
 
 type View = typeof views[number]['id'];
@@ -45,6 +45,9 @@ export default function App() {
   const scan = scans.find(item => item.id === selectedId);
   const title = views.find(item => item.id === view)?.label;
   const showScanPicker = scan && (view === 'progress' || view === 'findings' || view === 'reports');
+  const scannerStatus = health?.browserReady ? 'Scanner ready'
+    : health ? 'Browser setup needed'
+    : loading ? 'Connecting to scanner…' : 'Scanner disconnected';
 
   function goTo(next: View) {
     detailRequest.current++;
@@ -185,12 +188,15 @@ export default function App() {
     });
   }
 
-  async function recheck(checkIds?: string[]) {
+  async function recheck(selection?: string[] | 404) {
     if (!scan) return;
     await act('recheck', async () => {
-      const created = await api<Scan>(`/scans/${scan.id}/recheck`, checkIds ? { checkIds } : {});
+      const recheck404 = selection === 404;
+      const body = recheck404 ? { httpStatus: selection } : selection ? { checkIds: selection } : {};
+      const created = await api<Scan>(`/scans/${scan.id}/recheck`, body);
       openCreatedScan(created);
-      setNotice('Recheck saved as a draft.');
+      if (recheck404) await api(`/scans/${created.id}/start`, {});
+      else setNotice('Recheck saved as a draft.');
       await refresh();
     });
   }
@@ -222,7 +228,7 @@ export default function App() {
       <header className="app-header">
         <div className="header-inner">
           <a href="/" className="brand" onClick={event => { event.preventDefault(); goTo('new'); }}>
-            <span className="brand-mark"><ScanLine size={20} /></span>
+            <img className="brand-mark" src="/access-atlas-mark.png" width={38} height={38} alt="" />
             Access Atlas
           </a>
           <button
@@ -234,15 +240,18 @@ export default function App() {
             aria-controls="main-navigation"
             onClick={() => setMenuOpen(value => !value)}
           >
-            {menuOpen ? <X size={18} /> : <Menu size={18} />}<span>{menuOpen ? 'Close' : 'Menu'}</span>
+            {menuOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}<span>{menuOpen ? 'Close' : 'Menu'}</span>
           </button>
           <nav id="main-navigation" className={menuOpen ? 'open' : ''} ref={navigation} aria-label="Main navigation">
-            {views.map(({ id, label }) => (
+            {views.map(({ id, label, icon: Icon }) => (
               <button key={id} className="nav-item" type="button" aria-current={view === id ? 'page' : undefined} onClick={() => goTo(id)}>
-                {label}
+                <Icon size={18} strokeWidth={1.8} aria-hidden="true" />{label}
               </button>
             ))}
           </nav>
+          <div className="scanner-state" data-state={health?.browserReady ? 'ready' : loading ? 'connecting' : 'unavailable'}>
+            <span className="scanner-state-dot" aria-hidden="true" />{scannerStatus}
+          </div>
         </div>
       </header>
       <main id="main-content" tabIndex={-1}>
@@ -251,7 +260,7 @@ export default function App() {
           {showScanPicker && (
             <label className="scan-picker">
               Scan
-              <select aria-label="Scan" value={scan.id} disabled={!!busy} onChange={event => selectScan(event.target.value)}>
+              <select aria-label="Scan" title={scan.name} value={scan.id} disabled={!!busy} onChange={event => selectScan(event.target.value)}>
                 {scans.map(item => <option key={item.id} value={item.id}>{item.name} · {formatDate(item.createdAt)}</option>)}
               </select>
             </label>
@@ -282,7 +291,8 @@ export default function App() {
         )}
 
         <div hidden={view !== 'new'}>
-          <ScanSetup headingRef={newTitleRef} scans={scans} busy={!!busy} onOpenScan={id => { selectScan(id); goTo('progress'); }} onCreate={createScan} />
+          <ScanSetup headingRef={newTitleRef} scans={scans} loading={loading} busy={!!busy} onCreate={createScan}
+            onOpenScan={id => { selectScan(id); goTo('progress'); }} onOpenHistory={() => goTo('history')} />
         </div>
         {view !== 'new' && !scan && (loading ? (
           <p className="loading-inline" role="status">Loading scans…</p>
@@ -297,11 +307,12 @@ export default function App() {
           <div hidden={view !== 'progress'}>
             <ScanProgress key={scan.id} scan={scan} visible={view === 'progress'} busy={busy}
               onScanAction={scanAction} onSpeedChoice={changeSpeed} onRecheck={recheck}
+              onRecheckNotFound={() => void recheck(404)}
               onFindings={() => goTo('findings')} onDetail={showDetail} />
           </div>
           {view === 'findings' && <FindingsView key={scan.id} scan={scan} />}
           <div hidden={view !== 'history'}>
-            <ScanHistory scan={scan} scans={scans} busy={busy} onSelect={selectScan}
+            <ScanHistory scan={scan} scans={scans} visible={view === 'history'} busy={busy} onSelect={selectScan}
               onFindings={() => goTo('findings')} onRecheck={() => void recheck()}
               onCompare={baselineId => api<Comparison>(`/scans/${scan.id}/compare/${baselineId}`)} />
           </div>

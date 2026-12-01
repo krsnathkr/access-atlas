@@ -1,7 +1,24 @@
+import type { FindingDraft } from './types.js';
+
 export interface FindingExplanation {
   title: string;
   impact: string;
   check: string;
+}
+
+const contrastReview: FindingExplanation = {
+  title: 'Text contrast needs verification',
+  impact: 'The automated contrast check was inconclusive for this text.',
+  check: 'Compare the text color with its visible background. WCAG AA requires at least 4.5:1 for regular text and 3:1 for large text.',
+};
+
+export function isContrastReview(finding: Pick<FindingDraft, 'ruleId' | 'kind'>): boolean {
+  return finding.ruleId === 'color-contrast' && finding.kind === 'review';
+}
+
+export function contrastReviewReason(finding: FindingDraft): string {
+  // axe uses the same repair prompt for measured failures and inconclusive results.
+  return finding.failureSummary?.replace(/^Fix (?:any|all) of the following:\s*/i, '').trim() ?? '';
 }
 
 const explanations: Record<string, FindingExplanation> = {
@@ -51,7 +68,7 @@ const explanations: Record<string, FindingExplanation> = {
     check: 'Give the highlighted button a clear text label that describes its action.',
   },
   'color-contrast': {
-    title: 'Text may be difficult to distinguish from its background',
+    title: 'Text contrast is below the required minimum',
     impact: 'People with low vision or reduced color sensitivity may have difficulty reading the text.',
     check: 'Measure the highlighted text against its actual background and adjust the colors if they do not meet the required contrast.',
   },
@@ -197,17 +214,16 @@ const explanations: Record<string, FindingExplanation> = {
   },
 };
 
-export function findingExplanation(ruleId: string): FindingExplanation | undefined {
+export function findingExplanation(ruleId: string, kind: FindingDraft['kind']): FindingExplanation | undefined {
+  if (isContrastReview({ ruleId, kind })) return contrastReview;
   return Object.hasOwn(explanations, ruleId) ? explanations[ruleId] : undefined;
 }
 
-export function matchingFindingExplanationRuleIds(query: string): string[] {
+export function matchingFindingExplanationRuleIds(query: string, kind: FindingDraft['kind']): string[] {
   const normalized = query.trim().toLocaleLowerCase();
   if (!normalized) return [];
-  return Object.entries(explanations)
-    .filter(([ruleId, explanation]) =>
-      [ruleId, explanation.title, explanation.impact, explanation.check]
-        .some((value) => value.toLocaleLowerCase().includes(normalized)),
-    )
-    .map(([ruleId]) => ruleId);
+  return Object.keys(explanations).filter(ruleId => {
+    const { title, impact, check } = findingExplanation(ruleId, kind)!;
+    return [ruleId, title, impact, check].some(value => value.toLocaleLowerCase().includes(normalized));
+  });
 }
